@@ -63,6 +63,15 @@ td button{min-height:34px;font-size:13px;padding:0 10px}
  <input id="pass" type="password" autocomplete="current-password" placeholder="Password">
  <p class="err" id="loginErr" role="alert"></p>
  <button class="pri" type="submit">Sign in</button>
+ <button type="button" id="forgot" style="border:0;background:none;color:var(--mute);font-weight:600">Forgot password?</button>
+</form>
+
+<form id="setpw" class="card" hidden style="max-width:380px;margin:40px auto;display:grid;gap:12px">
+ <h2 style="margin:0">Set your admin password</h2>
+ <input id="pw1" type="password" autocomplete="new-password" placeholder="New password (8+ characters)" style="width:100%">
+ <input id="pw2" type="password" autocomplete="new-password" placeholder="Repeat password" style="width:100%">
+ <p class="err" id="pwErr" role="alert"></p>
+ <button class="pri" type="submit">Save password</button>
 </form>
 
 <main id="app" hidden>
@@ -176,9 +185,30 @@ $('csv').onclick=()=>{
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='trips_'+$('from').value+'_'+$('to').value+'.csv';document.body.append(a);a.click();a.remove();
 };
 
+// Invite / password-reset links land here with a token in the URL hash
+const hp=new URLSearchParams(location.hash.slice(1));
+let setTok=null;
+if(hp.get('access_token')&&/invite|recovery|signup|magiclink/.test(hp.get('type')||'')){setTok=hp.get('access_token');history.replaceState(null,'',location.pathname)}
+else if(hp.get('error_description')){history.replaceState(null,'',location.pathname);setTimeout(()=>{$('loginErr').textContent=hp.get('error_description')+' Use "Forgot password?" to get a new link.'},0)}
+$('setpw').addEventListener('submit',async e=>{
+ e.preventDefault();const a=$('pw1').value,b=$('pw2').value;
+ if(a.length<8){$('pwErr').textContent='Use at least 8 characters.';return}
+ if(a!==b){$('pwErr').textContent='The two passwords do not match.';return}
+ const r=await fetch(BASE+'/auth/v1/user',{method:'PUT',headers:{apikey:C.key,Authorization:'Bearer '+setTok,'Content-Type':'application/json'},body:JSON.stringify({password:a})});
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok){$('pwErr').textContent=(j.msg||j.message||'Could not save password')+'. Use "Forgot password?" to get a new link.';return}
+ $('pw1').value='';$('pw2').value='';$('setpw').hidden=true;$('login').hidden=false;$('email').value=j.email||'';$('loginErr').textContent='Password saved. Sign in now.';
+});
+$('forgot').onclick=async()=>{
+ const em=$('email').value.trim();if(!em){$('loginErr').textContent='Type your email first, then press Forgot password.';return}
+ await fetch(BASE+'/auth/v1/recover?redirect_to='+encodeURIComponent(location.origin+location.pathname),{method:'POST',headers:{apikey:C.key,'Content-Type':'application/json'},body:JSON.stringify({email:em})}).catch(()=>{});
+ $('loginErr').textContent='If this email is an admin, a reset link is on its way. Check your inbox.';
+};
+
 function start(){$('login').hidden=true;$('app').hidden=false;$('stats').hidden=false;load();clearInterval(timer);timer=setInterval(load,30000)}
 
 if(!C.url||/YOUR-PROJECT/.test(C.url)){document.body.insertAdjacentHTML('beforeend','<p class="err" style="padding:16px">Setup not finished: add the Supabase URL and key in config.js.</p>')}
+else if(setTok){$('setpw').hidden=false}
 else if(sess)start();else $('login').hidden=false;
 }
 </script>
