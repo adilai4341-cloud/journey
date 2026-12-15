@@ -79,7 +79,7 @@ td button{min-height:34px;font-size:13px;padding:0 10px}
   <div class="seg" role="group" aria-label="Show"><button type="button" data-v="in" aria-pressed="true">In field</button><button type="button" data-v="all" aria-pressed="false">All trips</button></div>
   <label>From<input type="date" id="from"></label>
   <label>To<input type="date" id="to"></label>
-  <label class="grow">Search<input id="q" type="search" placeholder="Crew, plate, driver, SWO, site, supervisor…"></label>
+  <label class="grow">Search<input id="q" type="search" placeholder="Crew, plate, name, SWO, site, supervisor…"></label>
   <label>Alert after (h)<input id="alertH" type="number" min="1" max="72" style="width:90px"></label>
   <button type="button" id="csv">Export CSV</button>
   <button type="button" id="logout">Sign out</button>
@@ -154,7 +154,7 @@ function render(){
  const list=rows.filter(r=>(view==='all'||!r.check_out)&&(!q||['crew','driver','phone','thuraya','plate','passengers','location','swo','supervisor'].some(k=>String(r[k]??'').toLowerCase().includes(q))))
   .sort((a,b)=>(isLate(b)-isLate(a))||(!a.check_out-!b.check_out?(!b.check_out-!a.check_out):0)||(new Date(b.check_in)-new Date(a.check_in)));
  if(!list.length){$('list').innerHTML='<p class="empty">'+(view==='in'?'No vehicles in the field right now.':'No trips in this period.')+'</p>';return}
- const H=['Status','Crew','Plate','Driver','Phone','Thuraya','Location','SWO','Supervisor','Passengers','Check in','Check out','Duration',''];
+ const H=['Status','Crew','Plate','Assigned','Phone','Thuraya','Location','SWO','Supervisor','Passengers','Check in','Check out','Duration',''];
  $('list').innerHTML='<div class="scroll"><table class="stack"><thead><tr>'+H.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+list.map(r=>{
   const late=isLate(r),d=(r.check_out?new Date(r.check_out):now)-new Date(r.check_in);
   const st=r.check_out?'<span class="pill out">Returned</span>':late?'<span class="pill late">Overdue</span>':'<span class="pill in">In field</span>';
@@ -177,7 +177,7 @@ $('alertH').onchange=()=>{ls.set('jm_alertH',$('alertH').value);render()};
 $('from').onchange=load;$('to').onchange=load;
 
 $('csv').onclick=()=>{
- const H=['Crew','Plate','Driver','Phone','Thuraya','Location','SWO','Supervisor','Passengers','Check in','Check out','Duration (min)','Closed by'];
+ const H=['Crew','Plate','Assigned','Phone','Thuraya','Location','SWO','Supervisor','Passengers','Check in','Check out','Duration (min)','Closed by'];
  const c=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
  const t=v=>v?new Date(v).toLocaleString('sv-SE').slice(0,16):'';
  const body=rows.slice().sort((a,b)=>new Date(a.check_in)-new Date(b.check_in)).map(r=>[r.crew,r.plate,r.driver,r.phone,r.thuraya,r.location,r.swo,r.supervisor,r.passengers,t(r.check_in),t(r.check_out),r.check_out?Math.round((new Date(r.check_out)-new Date(r.check_in))/60000):'',r.closed_by].map(c).join(','));
