@@ -52,6 +52,7 @@ dialog::backdrop{background:#0009}
    <label>Crew No. <span class="req">*</span><input id="crew" autocomplete="off" autocapitalize="characters" maxlength="40"></label>
    <label>Vehicle plate <span class="req">*</span><input id="plate" autocomplete="off" autocapitalize="characters" maxlength="20"></label>
   </div>
+  <label>Vehicle door No.<input id="door_no" autocomplete="off" autocapitalize="characters" maxlength="20"></label>
   <label>Assigned person <span class="req">*</span><input id="driver" autocomplete="name" maxlength="80"></label>
   <div class="two">
    <label>Phone No. <span class="req">*</span><input id="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="25"></label>
@@ -92,8 +93,8 @@ dialog::backdrop{background:#0009}
 {
 const C=window.JM_CONFIG||{};
 const $=id=>document.getElementById(id);
-const F=['crew','plate','driver','phone','thuraya','location','swo','supervisor','passengers'];
-const LABELS={crew:'Crew',driver:'Assigned',phone:'Phone',thuraya:'Thuraya',plate:'Plate',location:'Location',swo:'SWO',supervisor:'Supervisor',passengers:'Passengers'};
+const F=['crew','plate','door_no','driver','phone','thuraya','location','swo','supervisor','passengers'];
+const LABELS={crew:'Crew',driver:'Assigned',phone:'Phone',thuraya:'Thuraya',plate:'Plate',door_no:'Door No.',location:'Location',swo:'SWO',supervisor:'Supervisor',passengers:'Passengers'};
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 if(C.title){$('appTitle').textContent=C.title;document.title=C.title}
 
@@ -138,9 +139,9 @@ $('inForm').addEventListener('submit',async e=>{
  store.set('jm_profile',v);
  $('inBtn').disabled=true;$('inErr').textContent='';
  try{
-  const r=await rpc('check_in',{p_crew:v.crew,p_driver:v.driver,p_phone:v.phone,p_thuraya:v.thuraya,p_plate:v.plate,p_passengers:v.passengers,p_location:v.location,p_swo:v.swo,p_supervisor:v.supervisor});
+  const r=await rpc('check_in',{p_crew:v.crew,p_driver:v.driver,p_phone:v.phone,p_thuraya:v.thuraya,p_plate:v.plate,p_passengers:v.passengers,p_location:v.location,p_swo:v.swo,p_supervisor:v.supervisor,p_door:v.door_no});
   store.set('jm_token',r.token);
-  trip={...v,crew:v.crew.toUpperCase(),plate:v.plate.toUpperCase(),swo:v.swo.toUpperCase(),check_in:r.check_in,check_out:null};
+  trip={...v,crew:v.crew.toUpperCase(),plate:v.plate.toUpperCase(),swo:v.swo.toUpperCase(),door_no:v.door_no.toUpperCase(),check_in:r.check_in,check_out:null};
   showTrip();
  }catch(x){
   $('inErr').textContent=/OPEN_TRIP_EXISTS/.test(x.message)?'This vehicle is already checked in. Check out first, or call the admin if that trip was opened on another phone.':'Could not check in. Check your signal and try again. ('+x.message+')';
