@@ -155,8 +155,13 @@ async function afterPassword(){
 function showMfa(enroll,totp){
  $('login').hidden=true;$('mfa').hidden=false;$('mfaEnroll').hidden=!enroll;$('mfaErr').textContent='';$('code').value='';
  $('mfaAsk').textContent=enroll?'Then confirm with the 6-digit code:':'Enter the 6-digit code from your authenticator app.';
- if(enroll){let q=totp.qr_code||'';const m=q.match(/^data:image\/svg\+xml;utf-?8,(.*)$/s);if(m)q='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(m[1]);$('qr').src=q;$('secret').textContent=totp.secret||''}
+ if(enroll){let q=totp.qr_code||'';const i=q.indexOf('<svg');if(i>=0)q='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(q.slice(i));else if(/^data:image\/svg\+xml;utf-?8,%3Csvg/i.test(q)){}else if(q&&!q.startsWith('data:')&&!q.startsWith('http'))q='data:image/svg+xml;base64,'+q;$('qr').src=q;$('secret').textContent=totp.secret||'';if(totp.uri)drawQr(totp.uri)}
  $('code').focus();
+}
+function drawQr(uri){
+ const go=()=>{try{const g=qrcode(0,'M');g.addData(uri);g.make();$('qr').src=g.createDataURL(5,8)}catch(e){}};
+ if(window.qrcode)return go();
+ const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';sc.onload=go;document.head.append(sc);
 }
 $('mfa').addEventListener('submit',async e=>{
  e.preventDefault();const code=$('code').value.replace(/\D/g,'');
