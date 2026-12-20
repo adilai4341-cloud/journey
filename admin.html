@@ -74,6 +74,20 @@ td button{min-height:34px;font-size:13px;padding:0 10px}
  <button class="pri" type="submit">Save password</button>
 </form>
 
+<form id="mfa" class="card" hidden style="max-width:380px;margin:40px auto;display:grid;gap:12px">
+ <h2 style="margin:0">Two-step verification</h2>
+ <div id="mfaEnroll" hidden style="display:grid;gap:10px">
+  <p style="margin:0">Scan this code with Google Authenticator or Microsoft Authenticator on your phone, then type the 6-digit code it shows.</p>
+  <img id="qr" alt="Authenticator QR code" style="width:200px;height:200px;background:#fff;padding:8px;border-radius:10px;justify-self:center">
+  <p class="muted" style="margin:0">Can't scan? Enter this key in the app: <code id="secret" style="overflow-wrap:anywhere"></code></p>
+ </div>
+ <p id="mfaAsk" style="margin:0">Enter the 6-digit code from your authenticator app.</p>
+ <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" style="width:100%;font-size:22px;letter-spacing:6px;text-align:center">
+ <p class="err" id="mfaErr" role="alert"></p>
+ <button class="pri" type="submit" id="mfaBtn">Verify</button>
+ <button type="button" id="mfaCancel" style="border:0;background:none;color:var(--mute);font-weight:600">Cancel</button>
+</form>
+
 <main id="app" hidden>
  <section class="card tools">
   <div class="seg" role="group" aria-label="Show"><button type="button" data-v="in" aria-pressed="true">In field</button><button type="button" data-v="all" aria-pressed="false">All trips</button></div>
@@ -122,16 +136,52 @@ async function api(path,opt={},retry=true){
  return j;
 }
 
-function logout(){ss.del('jm_admin');sess=null;clearInterval(timer);$('app').hidden=true;$('stats').hidden=true;$('login').hidden=false}
+function jwtAal(t){try{return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).aal}catch(e){return null}}
+async function gt(path,method,body){
+ const r=await fetch(BASE+'/auth/v1'+path,{method,headers:{apikey:C.key,Authorization:'Bearer '+sess.access,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok)throw new Error(j.msg||j.message||j.error_description||('Error '+r.status));
+ return j;
+}
+let mfaFactor=null;
+async function afterPassword(){
+ const u=await gt('/user','GET');
+ const fs=(u.factors||[]).filter(f=>f.factor_type==='totp');
+ const ok=fs.find(f=>f.status==='verified');
+ for(const f of fs.filter(f=>f.status!=='verified')){try{await gt('/factors/'+f.id,'DELETE')}catch(e){}}
+ if(ok){mfaFactor=ok.id;showMfa(false)}
+ else{const e=await gt('/factors','POST',{factor_type:'totp',friendly_name:'Authenticator '+new Date().toISOString().slice(0,16)});mfaFactor=e.id;showMfa(true,e.totp)}
+}
+function showMfa(enroll,totp){
+ $('login').hidden=true;$('mfa').hidden=false;$('mfaEnroll').hidden=!enroll;$('mfaErr').textContent='';$('code').value='';
+ $('mfaAsk').textContent=enroll?'Then confirm with the 6-digit code:':'Enter the 6-digit code from your authenticator app.';
+ if(enroll){let q=totp.qr_code||'';const m=q.match(/^data:image\/svg\+xml;utf-?8,(.*)$/s);if(m)q='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(m[1]);$('qr').src=q;$('secret').textContent=totp.secret||''}
+ $('code').focus();
+}
+$('mfa').addEventListener('submit',async e=>{
+ e.preventDefault();const code=$('code').value.replace(/\D/g,'');
+ if(code.length!==6){$('mfaErr').textContent='Type the 6 digits shown in the app.';return}
+ $('mfaBtn').disabled=true;$('mfaErr').textContent='';
+ try{
+  const ch=await gt('/factors/'+mfaFactor+'/challenge','POST',{});
+  const v=await gt('/factors/'+mfaFactor+'/verify','POST',{challenge_id:ch.id,code});
+  sess={access:v.access_token,refresh:v.refresh_token,exp:Date.now()+((v.expires_in||3600)-60)*1000};ss.set('jm_admin',sess);
+  const ok=await api('/rest/v1/rpc/is_admin',{method:'POST',body:'{}'});
+  if(!ok){logout();$('loginErr').textContent='This account is not on the admin list.';return}
+  $('mfa').hidden=true;start();
+ }catch(x){$('mfaErr').textContent=/invalid|code|expired/i.test(x.message)?'Wrong or expired code. Wait for a new code and try again.':x.message}
+ $('mfaBtn').disabled=false;
+});
+$('mfaCancel').onclick=()=>logout();
+
+function logout(){ss.del('jm_admin');sess=null;clearInterval(timer);$('app').hidden=true;$('stats').hidden=true;$('mfa').hidden=true;$('login').hidden=false}
 $('logout').onclick=logout;
 
 $('login').addEventListener('submit',async e=>{
  e.preventDefault();$('loginErr').textContent='';
  try{
   await auth({email:$('email').value.trim(),password:$('pass').value},'password');
-  const ok=await api('/rest/v1/rpc/is_admin',{method:'POST',body:'{}'});
-  if(!ok){$('loginErr').textContent='This account is not on the admin list.';logout();return}
-  $('pass').value='';start();
+  $('pass').value='';await afterPassword();
  }catch(x){$('loginErr').textContent=x.message}
 });
 
@@ -209,7 +259,7 @@ function start(){$('login').hidden=true;$('app').hidden=false;$('stats').hidden=
 
 if(!C.url||/YOUR-PROJECT/.test(C.url)){document.body.insertAdjacentHTML('beforeend','<p class="err" style="padding:16px">Setup not finished: add the Supabase URL and key in config.js.</p>')}
 else if(setTok){$('setpw').hidden=false}
-else if(sess)start();else $('login').hidden=false;
+else if(sess&&jwtAal(sess.access)==='aal2')start();else{ss.del('jm_admin');sess=null;$('login').hidden=false}
 }
 </script>
 </body>
